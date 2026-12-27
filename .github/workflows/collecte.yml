@@ -3,10 +3,7 @@ name: Collecte des clubs et des logos
 # La collecte a besoin d'un accès internet vers l'annuaire de la FFTT et vers les sites
 # des clubs : elle tourne ici, sur les serveurs GitHub.
 #
-# Deux façons de la lancer :
-#   · onglet Actions -> « Run workflow » (formulaire complet) ;
-#   · en écrivant le périmètre voulu dans .github/lancer-collecte.txt puis en poussant
-#     (« tous », « IDF », « 75 »…), ce qui déclenche une collecte complète.
+# Projet en pause : lancement manuel seulement via Actions -> « Run workflow ».
 on:
   workflow_dispatch:
     inputs:
@@ -27,10 +24,6 @@ on:
         description: "Retélécharger les logos déjà connus"
         type: boolean
         default: false
-  push:
-    paths: [".github/lancer-collecte.txt"]
-  schedule:
-    - cron: "0 4 1 * *"   # tous les 1ers du mois à 4 h UTC
 
 permissions:
   contents: write
