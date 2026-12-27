@@ -21,11 +21,11 @@ FLUX = "https://www.tabletennis365.com/TableTennisEngland/API/OpenActive/v1/Club
 
 
 class SourceEnMaintenance(RuntimeError):
-    """La fédération a coupé son flux : ce n'est pas une erreur de notre côté.
+    """Première page indisponible (404/503) : réessayer lors de la prochaine relance."""
 
-    Le serveur répond alors 503 avec un corps JSON explicite. Rien ne sert de
-    réessayer dans la minute : la collecte s'arrête et sera relancée plus tard.
-    """
+
+class CollecteIncomplete(RuntimeError):
+    """Le flux n'a pas été parcouru intégralement : ne rien enregistrer."""
 
 # Les zones postales britanniques (les lettres qui ouvrent un code postal) servent de
 # second niveau de navigation, comme les départements en France ; chacune est rattachée
@@ -181,48 +181,59 @@ def club_depuis_element(element: dict) -> Club | None:
 
 
 def liste_des_clubs(client: Client, limite: int = 0, pages_max: int = 200) -> list[Club]:
-    """Parcourt le flux page par page jusqu'à ce qu'il n'annonce plus rien de neuf."""
+    """Parcourt le flux ; une interruption ne doit jamais rendre un lot partiel."""
     url = FLUX
     clubs: dict[str, Club] = {}
+    visitees: set[str] = set()
     for page in range(1, pages_max + 1):
-        # Requête directe : on veut distinguer une coupure annoncée d'une panne.
+        visitees.add(url)
+        # Le statut HTTP final est conservé par le Client anglais, même après réessai.
         try:
             reponse = client.session.get(url, timeout=(8, 60))
         except Exception as erreur:  # noqa: BLE001
-            journal.warning("flux anglais : page %d, %s: %s", page, type(erreur).__name__, erreur)
-            break
-        if reponse.status_code == 503:
+            raise CollecteIncomplete(
+                f"flux anglais : page {page}, {type(erreur).__name__}: {erreur}") from erreur
+        if page == 1 and reponse.status_code in (404, 503):
             raise SourceEnMaintenance(
-                "Table Tennis England a suspendu son flux ouvert "
-                f"(HTTP 503 : {reponse.text.strip()[:120]})")
+                f"flux anglais indisponible (HTTP {reponse.status_code}, première page)")
         if reponse.status_code != 200:
-            journal.warning("flux anglais : page %d, HTTP %d", page, reponse.status_code)
-            break
+            raise CollecteIncomplete(f"flux anglais : page {page}, HTTP {reponse.status_code}")
         try:
             donnees = reponse.json()
-        except ValueError:
-            journal.warning("flux anglais : page %d illisible", page)
-            break
-        elements = donnees.get("items") or []
-        if not elements:
-            break
+        except ValueError as erreur:
+            raise CollecteIncomplete(f"flux anglais : page {page} illisible") from erreur
+        if not isinstance(donnees, dict) or not isinstance(donnees.get("items"), list):
+            raise CollecteIncomplete(f"flux anglais : page {page}, liste items absente ou invalide")
+        elements = donnees["items"]
+        suivante = donnees.get("next")
+        if not isinstance(suivante, str) or not suivante.strip():
+            raise CollecteIncomplete(f"flux anglais : page {page}, lien next absent ou invalide")
+        suivante = urljoin(url, suivante)
         for element in elements:
+            if not isinstance(element, dict):
+                raise CollecteIncomplete(f"flux anglais : page {page}, élément invalide")
             if element.get("state") == "deleted":
-                clubs.pop(f"EN{element.get('id')}", None)
+                if element.get("id") is None:
+                    raise CollecteIncomplete(f"flux anglais : page {page}, suppression sans identifiant")
+                clubs.pop(f"EN{element['id']}", None)
                 continue
-            club = club_depuis_element(element)
-            if club is not None:
-                # Le flux rejoue les fiches modifiées : la dernière vue fait foi.
-                clubs[club.numero] = club
+            try:
+                club = club_depuis_element(element)
+            except (TypeError, AttributeError, ValueError) as erreur:
+                raise CollecteIncomplete(f"flux anglais : page {page}, fiche invalide") from erreur
+            if club is None:
+                raise CollecteIncomplete(f"flux anglais : page {page}, fiche sans nom ou identifiant")
+            # Le flux rejoue les fiches modifiées : la dernière vue fait foi.
+            clubs[club.numero] = club
         journal.info("flux anglais : page %d, %d clubs connus", page, len(clubs))
         if limite and len(clubs) >= limite:
-            break
-        suivante = donnees.get("next")
-        if not suivante:
-            break
-        suivante = urljoin(url, suivante)
-        if suivante == url:
-            break
+            break  # Limite explicite de mise au point, jamais utilisée dans la relance.
+        if suivante == url and not elements:
+            break  # RPDE : le curseur reste identique lorsque la fin est atteinte.
+        if suivante in visitees:
+            raise CollecteIncomplete(f"flux anglais : page {page}, boucle de pagination")
         url = suivante
+    else:
+        raise CollecteIncomplete(f"flux anglais : plafond de {pages_max} pages atteint avant la fin")
     liste = sorted(clubs.values(), key=lambda c: c.nom.lower())
     return liste[:limite] if limite else liste

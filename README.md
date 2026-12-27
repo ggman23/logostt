@@ -116,10 +116,12 @@ RPDE](https://github.com/TableTennis365/opendata), sans clé ni inscription : no
 **adresse de son site**, salle et code postal. Les zones postales britanniques servent de
 second niveau de navigation, rattachées aux neuf régions anglaises.
 
-**Au moment d'écrire ces lignes le flux est éteint** : le serveur répond `503 — Sorry,
-API is temporarily disabled or under maintenance`. Le module le reconnaît, le dit et
-s'arrête sans rien changer au catalogue. Le workflow `angleterre.yml` relance la collecte
-chaque jour : elle aboutira d'elle-même le jour où la fédération rallumera son flux.
+**Le flux est actuellement indisponible** : il a répondu `503` (maintenance), puis `404`
+(source introuvable). Si la première page renvoie l'un de ces statuts, la relance quotidienne
+`angleterre.yml` reporte la collecte sans toucher au catalogue, aux logos ou au site.
+Une réponse inattendue, illisible ou une interruption de pagination reste une erreur visible :
+aucun lot incomplet n'est enregistré ni publié. La relance reprendra automatiquement si le
+flux redevient disponible.
 
 ```bash
 python3 scripts/collecte_clubs.py --source angleterre

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -138,6 +139,14 @@ def collecter_open_data(client: Client, deps: list[str]) -> list[catalogue.Club]
     return [club for club in retenus if club.dep in a_garder]
 
 
+def signaler_source_anglaise(disponible: bool) -> None:
+    """Sortie du step GitHub Actions : les étapes suivantes sont conditionnelles."""
+    sortie = os.environ.get("GITHUB_OUTPUT")
+    if sortie:
+        with open(sortie, "a", encoding="utf-8") as fichier:
+            fichier.write(f"source_disponible={'true' if disponible else 'false'}\n")
+
+
 def main() -> int:
     analyseur = argparse.ArgumentParser(description=__doc__)
     analyseur.add_argument(
@@ -184,7 +193,8 @@ def main() -> int:
 
     deps = referentiel.codes_departements(arguments.dep)
     journal.info("collecte de %s département(s) via %s", len(deps), arguments.source)
-    client = Client(delai=arguments.delai, timeout=30.0, duree_max=90.0)
+    client = Client(delai=arguments.delai, timeout=30.0, duree_max=90.0,
+                    lever_erreur_statut=arguments.source != "angleterre")
 
     if arguments.source == "clicktt":
         nouveaux = collecter_clicktt(client, arguments.limite,
@@ -197,7 +207,11 @@ def main() -> int:
         except angleterre.SourceEnMaintenance as arret:
             # Rien à corriger de notre côté : on repart sans rien changer au catalogue.
             journal.warning("collecte anglaise reportée — %s", arret)
+            signaler_source_anglaise(False)
             return 0
+        except angleterre.CollecteIncomplete as erreur:
+            journal.error("collecte anglaise incomplète — %s ; catalogue inchangé", erreur)
+            return 1
     elif arguments.source == "slovaquie":
         nouveaux = slovaquie.liste_des_clubs(client, arguments.limite)
     elif arguments.source == "finlande":
@@ -245,6 +259,8 @@ def main() -> int:
         fusionnes = catalogue.fusionner(existants, nouveaux, set(deps))
     fusionnes = catalogue.appliquer_corrections(fusionnes, catalogue.charger_corrections())
     catalogue.enregistrer(fusionnes)
+    if arguments.source == "angleterre":
+        signaler_source_anglaise(True)
 
     avec_site = sum(1 for club in fusionnes if club.site_web)
     journal.info(

@@ -57,7 +57,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Vérifier le pipeline
-        run: python3 tests/test_pipeline.py
+        run: python3 -m unittest discover -s tests
 
       - name: Déterminer le périmètre
         id: parametres
@@ -104,6 +104,7 @@ jobs:
           echo "Collecte « ${perimetre:-tous} » (source ${source:-carte}, étapes ${etapes:-clubs+logos})"
 
       - name: Collecter la liste des clubs
+        id: annuaire
         if: ${{ steps.parametres.outputs.etapes != 'logos' }}
         env:
           FFTT_API_ID: ${{ secrets.FFTT_API_ID }}
@@ -117,7 +118,7 @@ jobs:
             --budget 120
 
       - name: Récupérer les logos
-        if: ${{ steps.parametres.outputs.etapes != 'clubs' }}
+        if: ${{ steps.parametres.outputs.etapes != 'clubs' && (steps.parametres.outputs.source != 'angleterre' || steps.parametres.outputs.etapes == 'logos' || steps.annuaire.outputs.source_disponible == 'true') }}
         run: |
           python3 scripts/collecte_logos.py \
             --dep "${{ steps.parametres.outputs.perimetre }}" \
@@ -126,9 +127,11 @@ jobs:
             ${{ steps.parametres.outputs.forcer == 'true' && '--forcer' || '' }}
 
       - name: Générer les données du site
+        if: ${{ (steps.parametres.outputs.source != 'angleterre' || steps.parametres.outputs.etapes == 'logos' || steps.annuaire.outputs.source_disponible == 'true') }}
         run: python3 scripts/construire_site.py
 
       - name: Publier les résultats
+        if: ${{ (steps.parametres.outputs.source != 'angleterre' || steps.parametres.outputs.etapes == 'logos' || steps.annuaire.outputs.source_disponible == 'true') }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
