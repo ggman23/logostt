@@ -29,6 +29,7 @@ class Client:
         timeout: float = 15.0,
         reessais: int = 1,
         duree_max: float = 25.0,
+        lever_erreur_statut: bool = True,
     ) -> None:
         self.delai = delai
         # (délai de connexion, délai de lecture) : un serveur muet ne doit pas nous bloquer.
@@ -47,6 +48,7 @@ class Client:
             backoff_factor=0.8,
             status_forcelist=(429, 500, 502, 503, 504),
             allowed_methods=frozenset(["GET", "HEAD"]),
+            raise_on_status=lever_erreur_statut,
         )
         adaptateur = HTTPAdapter(max_retries=reessais, pool_maxsize=32)
         self.session.mount("https://", adaptateur)

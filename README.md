@@ -14,6 +14,8 @@ aller voir les bonnes idées sur les sites des clubs qui vous plaisent.
 | 🇵🇱 Pologne (PZTS) | 486 | 7 | 5 |
 | 🇨🇭 Suisse (STT) | 255 | 223 | 136 |
 
+**Projet en pause depuis le 27 décembre 2026.** Les collectes, sondes et publications GitHub ne se lancent plus automatiquement. Les données, logos et le site existants sont conservés ; les workflows restent disponibles sur demande manuelle.
+
 L'Angleterre est prête à être collectée mais sa fédération a suspendu son flux ouvert
 (voir plus bas). Trois autres pays ont été cherchés sans succès : la section
 « Fédérations sans annuaire public » explique pourquoi.
@@ -116,10 +118,11 @@ RPDE](https://github.com/TableTennis365/opendata), sans clé ni inscription : no
 **adresse de son site**, salle et code postal. Les zones postales britanniques servent de
 second niveau de navigation, rattachées aux neuf régions anglaises.
 
-**Au moment d'écrire ces lignes le flux est éteint** : le serveur répond `503 — Sorry,
-API is temporarily disabled or under maintenance`. Le module le reconnaît, le dit et
-s'arrête sans rien changer au catalogue. Le workflow `angleterre.yml` relance la collecte
-chaque jour : elle aboutira d'elle-même le jour où la fédération rallumera son flux.
+**Le flux est actuellement indisponible** : il a répondu `503` (maintenance), puis `404`
+(source introuvable). Si la première page renvoie l'un de ces statuts, le workflow manuel
+`angleterre.yml` reporte la collecte sans toucher au catalogue, aux logos ou au site.
+Une réponse inattendue, illisible ou une interruption de pagination reste une erreur visible :
+aucun lot incomplet n'est enregistré ni publié. Une nouvelle tentative devra être lancée manuellement.
 
 ```bash
 python3 scripts/collecte_clubs.py --source angleterre
@@ -184,9 +187,7 @@ Onglet **Actions → « Collecte des clubs et des logos » → Run workflow**. C
 périmètre (`tous`, une ligue comme `IDF`, ou un département comme `75`). Le résultat est
 commité automatiquement dans `data/clubs.csv`, `site/data/` et `site/logos/`.
 
-Variante sans passer par l'interface : écrivez le périmètre voulu dans
-`.github/lancer-collecte.txt` et poussez le fichier — la collecte démarre. Écrire `DE`
-en première ligne lance la collecte allemande.
+Les déclencheurs par calendrier et par poussée ont été retirés. Les anciennes indications de `.github/lancer-collecte.txt` sont conservées pour référence, mais ne déclenchent plus de collecte.
 
 ### 2. En local
 
@@ -257,7 +258,7 @@ colonne `logo_fichier` de `data/clubs.csv`.
 ## Publier
 
 - **GitHub Pages** : le workflow `.github/workflows/pages.yml` publie le dossier `site/`
-  à chaque poussée sur `main` (activez Pages avec la source « GitHub Actions »).
+  uniquement à la demande via « Run workflow » (le site déjà publié reste inchangé).
 - **Netlify** : `netlify.toml` est déjà configuré (dossier publié : `site`, pas de build).
 
 ## Structure
